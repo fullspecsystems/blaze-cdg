@@ -22,6 +22,7 @@
 
 mod command;
 mod mcg;
+mod pages;
 pub mod parity;
 mod player;
 mod restore;
@@ -30,6 +31,7 @@ mod song;
 mod title;
 
 pub use command::{Command, Step, Tile};
+pub use pages::Page;
 pub use player::Player;
 pub use screen::{Alpha, Screen, HEIGHT, RGBA_LEN, WIDTH};
 pub use song::{Parity, Report, Song};

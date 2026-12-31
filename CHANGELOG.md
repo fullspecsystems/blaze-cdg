@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `Song::pages` finds each finished screen of words, for reading the lyrics as text. Each `Page` says
+  which lines are new, and when a line or a word is sung.
+- `cdg pages` writes those screens as pictures.
+
 ## 0.2.0 - 2026-12-31
 
 - `Song::restored` works out damage that parity alone can't: packets with more than two bad symbols,

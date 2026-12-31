@@ -1,6 +1,6 @@
 use crate::command::GRAPHICS;
 use crate::parity::{self, Outcome};
-use crate::{mcg, restore, title, Command, Packet, PACKET_LEN};
+use crate::{mcg, pages, restore, title, Command, Packet, Page, PACKET_LEN};
 
 /// Whether a file still has the parity from its disc.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +139,14 @@ impl Song {
     /// It's a good guess: a few songs have no title card, or have the label's logo first.
     pub fn title_seconds(&self) -> f64 {
         title::seconds(&self.packets)
+    }
+
+    /// Finds each finished screen, usually a few lines of lyrics, so that something else can read
+    /// the words as text. The title card and any credits are among them.
+    ///
+    /// It plays the whole song to do this, which takes a small part of a second.
+    pub fn pages(&self) -> Vec<Page> {
+        pages::find(&self.packets)
     }
 
     /// What was found while reading.

@@ -83,6 +83,33 @@ is asked often whether to give up.
 `Alpha::FromDisc` keeps the disc's transparency, for drawing over a video. The crate doesn't play
 audio or open windows: that's your side of it.
 
+## Lyrics as text
+
+The words on a disc are only pictures, but `Song::pages` makes them easy for a text reader (OCR). It
+finds each finished screen, and knows which lines are new and when to sing them:
+
+```rust
+for page in song.pages() {
+    page.screen().render(&mut rgba, Alpha::Opaque);
+    for line in read_text(&rgba) { // your OCR: some text, and where it is in the picture
+        if page.is_new(line.x.clone(), line.y.clone()) {
+            if let Some(seconds) = page.sung_seconds(line.x, line.y) {
+                println!("{seconds:.2} {}", line.text);
+            }
+        }
+    }
+}
+```
+
+- **Lines come once.** Discs often replace one line at a time, so a line can be on several pages.
+- **Titles and credits stay out**, because nobody sings them.
+- **It times single words too.** Ask with a word's box instead of the line's.
+- **Pages can overlap in time,** so sort the lines by when they're sung.
+
+Finding the pages takes a fraction of a second for a whole song. Enlarging the picture three times
+before reading it works well. With the text reader in macOS, that got all 302 words of the demo song,
+and the lines' times were within a tenth of a second.
+
 It needs Rust 1.80 or later.
 
 ## Command line
@@ -96,6 +123,7 @@ cdg info *.cdg                       # each file's condition
 cdg repair scratched.cdg fixed.cdg   # write a repaired copy
 cdg shot song.cdg 73 > shot.ppm      # the picture at 73 seconds
 cdg shot song.cdg > title.ppm        # the title card
+cdg pages song.cdg folder            # each screen of words
 ```
 
 To make a video, with the song's audio in `song.mp3`:

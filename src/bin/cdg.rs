@@ -4,12 +4,14 @@ use blaze_cdg::{Alpha, Player, Song, HEIGHT, RGBA_LEN, WIDTH};
 use std::error::Error;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
+use std::path::Path;
 
 const HELP: &str = "\
 cdg info FILE...            Show each file's condition, tab-separated
 cdg shot FILE [SECONDS]     Write the picture at one moment to stdout, as PPM. Without one, it
                             picks the title card
 cdg frames FILE FPS         Write every frame to stdout, as raw RGBA (300x216)
+cdg pages FILE NEW-FOLDER   Write each finished screen of words, as PPM, named by its time
 cdg repair FILE NEW-FILE    Write a repaired .cdg, or turn an .mcg into one (never over an
                             existing file)
 
@@ -53,9 +55,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             player.seek_seconds(seconds);
             let mut rgba = vec![0; RGBA_LEN];
             player.screen().render(&mut rgba, Alpha::Opaque);
-            writeln!(out, "P6 {WIDTH} {HEIGHT} 255")?;
-            for pixel in rgba.chunks_exact(4) {
-                out.write_all(&pixel[..3])?;
+            write_ppm(&mut out, &rgba)?;
+        }
+        ["pages", file, folder] => {
+            let song = read(&fs::read(file)?);
+            fs::create_dir(folder)?;
+            let mut rgba = vec![0; RGBA_LEN];
+            for page in song.pages() {
+                page.screen().render(&mut rgba, Alpha::Opaque);
+                let name = format!("{:07.2}.ppm", page.seconds());
+                write_ppm(&mut BufWriter::new(File::create_new(Path::new(folder).join(name))?), &rgba)?;
             }
         }
         ["frames", file, fps] => {
@@ -82,6 +91,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     out.flush()?;
     Ok(())
+}
+
+fn write_ppm(out: &mut impl Write, rgba: &[u8]) -> io::Result<()> {
+    writeln!(out, "P6 {WIDTH} {HEIGHT} 255")?;
+    for pixel in rgba.chunks_exact(4) {
+        out.write_all(&pixel[..3])?;
+    }
+    out.flush()
 }
 
 fn restored(bytes: &[u8]) -> Song {

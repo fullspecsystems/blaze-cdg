@@ -144,6 +144,45 @@ impl Screen {
         }
     }
 
+    /// Pixels the picture is shifted left and up.
+    pub(crate) fn offset(&self) -> (usize, usize) {
+        (usize::from(self.offset.0), usize::from(self.offset.1))
+    }
+
+    /// The colours in the place where a tile goes, as 0xRGB.
+    pub(crate) fn tile_colors(&self, tile: &Tile) -> [u16; TILE_WIDTH * TILE_HEIGHT] {
+        let start = usize::from(tile.row) * TILE_HEIGHT * WIDTH + usize::from(tile.column) * TILE_WIDTH;
+        std::array::from_fn(|i| {
+            self.palette[usize::from(self.pixels[start + i / TILE_WIDTH * WIDTH + i % TILE_WIDTH])]
+        })
+    }
+
+    /// The colour that fills most of the picture, as 0xRGB, leaving out the border.
+    pub(crate) fn commonest_color(&self) -> u16 {
+        let mut counts = [0u32; 16];
+        for y in TILE_HEIGHT..HEIGHT - TILE_HEIGHT {
+            for x in TILE_WIDTH..WIDTH - TILE_WIDTH {
+                counts[usize::from(self.showing(x, y))] += 1;
+            }
+        }
+        // Two palette entries can be the same colour.
+        let total = |color: u16| -> u32 {
+            counts.iter().zip(self.palette).filter(|&(_, other)| other == color).map(|(count, _)| count).sum()
+        };
+        self.palette.into_iter().max_by_key(|&color| total(color)).unwrap_or(0)
+    }
+
+    /// Marks each pixel that isn't the background colour, leaving out the border.
+    pub(crate) fn ink(&self, background: u16, ink: &mut [bool]) {
+        let is_ink = self.palette.map(|color| color != background);
+        ink.fill(false);
+        for y in TILE_HEIGHT..HEIGHT - TILE_HEIGHT {
+            for x in TILE_WIDTH..WIDTH - TILE_WIDTH {
+                ink[y * WIDTH + x] = is_ink[usize::from(self.showing(x, y))];
+            }
+        }
+    }
+
     /// Draws the picture as 8-bit RGBA, row by row from the top left.
     ///
     /// # Panics

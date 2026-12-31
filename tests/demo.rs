@@ -124,3 +124,21 @@ fn the_title_card_is_found() {
     assert!(player.screen() == &title, "it's standing still");
     assert_eq!(Song::from_bytes(&[]).title_seconds(), 0.0);
 }
+
+#[test]
+fn pages_have_the_words_and_when_to_sing_them() {
+    let pages = Song::from_bytes(CLEAN).pages();
+    assert_eq!(pages.len(), 25);
+    assert!(pages.windows(2).all(|two| two[0].seconds() < two[1].seconds()));
+
+    let title = &pages[0];
+    assert!(title.is_new(0..300, 0..216));
+    assert_eq!(title.sung_seconds(0..300, 0..216), None, "nobody sings the title");
+
+    // The first line of the song, as it was timed when the graphics were made.
+    let verse = pages[1].sung_seconds(0..300, 0..216).unwrap();
+    assert!((verse - 69.22).abs() < 0.05, "{verse}");
+    // It's sung from left to right.
+    let columns: Vec<f64> = (0..300).filter_map(|x| pages[1].sung_seconds(x..x + 1, 0..216)).collect();
+    assert!(columns.first() < columns.last());
+}
