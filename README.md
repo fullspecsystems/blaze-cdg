@@ -16,11 +16,35 @@ The disc has an answer: every packet carries enough Reed-Solomon parity to put r
 symbols out of its 24. Many `.cdg` files still have that parity, but the players and libraries I
 looked at ignore it. This crate uses it.
 
-In a sample of 900 rips, 790 still had their parity. Of those, 365 had some damage, and about 94% of
-the damaged packets could be repaired exactly. Packets that can't be repaired are dropped, because a
-wrong instruction does more harm than a missing one.
+In a sample of 900 rips, 790 still had their parity. Of those, 368 had some damage, and all but 42 of
+them could be repaired completely. If a file's parity was stripped, it plays as it is.
 
-If a file's parity was stripped, it plays as it is.
+## Then it goes further
+
+Some packets have more than two bad symbols, which is more than the parity can fix. `Song::restored`
+works many of them out anyway:
+
+- **Bad scratches.** A disc spreads each packet out and mixes it with its neighbours. Put back in
+  disc order, the damage forms streaks, which shows which symbols to doubt. Of all the packets that
+  agree with the parity, one usually fits the streaks and the rest of the song far better than any
+  other.
+- **Lost places.** Some drives lost their place between two reads, and went back or skipped ahead by
+  eight packets. If it went back, nothing is missing, and the two reads are joined and the repeat
+  removed. If it skipped, much of the gap can be worked out from both sides.
+
+To test this, I scratched 24 undamaged songs and compared the results with the originals:
+
+| Bad symbols in a packet | Right | Wrong | Left out |
+| ----------------------- | ----: | ----: | -------: |
+| 1 or 2                  |  3605 |     0 |        0 |
+| 3                       |  1046 |     0 |       31 |
+| 4                       |   679 |     0 |       42 |
+| 5                       |   408 |     1 |      141 |
+| 6                       |   254 |     1 |      165 |
+| 7 or more               |   224 |     2 |      959 |
+
+It's still a guess, if a careful one. If no answer is a clear winner, the packet is left out, because
+a wrong instruction does more harm than a missing one.
 
 ## Use it
 
@@ -34,7 +58,10 @@ blaze-cdg = { git = "https://github.com/fullspecsystems/blaze-cdg" }
 ```rust
 use blaze_cdg::{Alpha, Player, Song, RGBA_LEN};
 
-let song = Song::from_bytes(&std::fs::read("song.cdg")?);
+let mut song = Song::from_bytes(&std::fs::read("song.cdg")?);
+if let Some(better) = song.restored(|| false) {
+    song = better; // there was damage that parity alone couldn't fix
+}
 println!("{:?}", song.report()); // what was damaged, and what was repaired
 
 let mut player = Player::new(song);
@@ -47,6 +74,12 @@ if player.seek_seconds(audio_position) {
 ```
 
 `seek_seconds` goes forward or back to any moment, so pausing and skipping need nothing extra.
+
+`from_bytes` is quick. `restored` takes a few milliseconds for most songs, but can take a few seconds
+for a very bad rip, so a player should show the song first and do this in the background. The closure
+is asked often whether to give up.
+
+`Song::title_seconds` finds a moment when the title card is showing, for a thumbnail.
 `Alpha::FromDisc` keeps the disc's transparency, for drawing over a video. The crate doesn't play
 audio or open windows: that's your side of it.
 
@@ -62,6 +95,7 @@ cargo install --git https://github.com/fullspecsystems/blaze-cdg
 cdg info *.cdg                       # each file's condition
 cdg repair scratched.cdg fixed.cdg   # write a repaired copy
 cdg shot song.cdg 73 > shot.ppm      # the picture at 73 seconds
+cdg shot song.cdg > title.ppm        # the title card
 ```
 
 To make a video, with the song's audio in `song.mp3`:
@@ -71,7 +105,8 @@ cdg frames song.cdg 30 | ffmpeg -f rawvideo -pix_fmt rgba -s 300x216 -r 30 -i - 
   -vf scale=1200:864:flags=neighbor,format=yuv420p song.mp4
 ```
 
-Add `--raw` to `shot` or `frames` to see a file without the repairs. There's a song to try it on in
+Add `--raw` to see a file without the repairs, or `--parity-only` for just those that the parity
+proves. There's a song to try it on in
 [`demo`](demo).
 
 ## Differences from FFmpeg
@@ -96,8 +131,8 @@ border colours, so those are untested on a real file. If you have more, I'd like
 
 ## Limits
 
-- It repairs only what the parity can prove. It doesn't guess at worse damage, or at damage in files
-  with no parity.
+- It can't repair files with no parity.
+- Where a drive skipped ahead, a few stray pieces can stay on screen until the next clear.
 - It doesn't read zipped songs, or raw subcode straight from a disc.
 - It doesn't write new karaoke songs, though `parity::encode` does the fiddly part.
 

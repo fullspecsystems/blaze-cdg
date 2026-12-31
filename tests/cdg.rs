@@ -282,6 +282,8 @@ fn noise_never_panics() {
             .step_by(24)
             .for_each(|byte| *byte = [1, 2, 6, 20, 24, 28, 30, 31, 38][random.below(9)]);
         for song in [Song::from_bytes(&bytes), Song::from_bytes_unrepaired(&bytes)] {
+            assert!(song.restored(|| false).is_none());
+            assert!(song.title_seconds() <= 60.0);
             let mut player = Player::new(song);
             player.seek(usize::MAX);
             player.screen().render(&mut rgba, Alpha::FromDisc);

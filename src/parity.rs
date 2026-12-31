@@ -36,7 +36,7 @@ const fn log_table() -> [u8; 64] {
 const EXP: [u8; 126] = exp_table();
 const LOG: [u8; 64] = log_table();
 
-fn mul(a: u8, b: u8) -> u8 {
+pub(crate) fn mul(a: u8, b: u8) -> u8 {
     if a == 0 || b == 0 {
         0
     } else {
@@ -45,7 +45,7 @@ fn mul(a: u8, b: u8) -> u8 {
 }
 
 /// `b` must not be zero.
-fn div(a: u8, b: u8) -> u8 {
+pub(crate) fn div(a: u8, b: u8) -> u8 {
     if a == 0 {
         0
     } else {
@@ -53,7 +53,13 @@ fn div(a: u8, b: u8) -> u8 {
     }
 }
 
-fn syndromes(packet: &Packet) -> [u8; 4] {
+/// The field's generator to a power below 126.
+pub(crate) fn power(exponent: usize) -> u8 {
+    EXP[exponent]
+}
+
+/// All zero if the packet agrees with its P parity.
+pub(crate) fn syndromes(packet: &Packet) -> [u8; 4] {
     std::array::from_fn(|root| packet.iter().fold(0, |sum, &symbol| mul(sum, EXP[root]) ^ symbol))
 }
 
@@ -116,8 +122,24 @@ pub fn repair(packet: &mut Packet) -> Outcome {
 
 /// Fills in a packet's Q and P parity from its other symbols.
 pub fn encode(packet: &mut Packet) {
-    fill(&mut packet[..4], 2);
+    encode_command(packet);
+    encode_packet(packet);
+}
+
+/// Fills in Q alone.
+pub(crate) fn encode_command(symbols: &mut [u8]) {
+    fill(&mut symbols[..4], 2);
+}
+
+/// Fills in P alone.
+pub(crate) fn encode_packet(packet: &mut Packet) {
     fill(packet, 4);
+}
+
+/// True if the first four symbols agree with their Q parity.
+pub(crate) fn command_agrees(packet: &Packet) -> bool {
+    let [a, b, c, d, ..] = *packet;
+    a ^ b ^ c ^ d == 0 && mul(mul(mul(a, 2) ^ b, 2) ^ c, 2) ^ d == 0
 }
 
 /// Replaces the last `count` symbols with the remainder that makes the whole a codeword.

@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.1.0 - unreleased
+## 0.2.0 - 2026-12-31
+
+- `Song::restored` works out damage that parity alone can't: packets with more than two bad symbols,
+  and places where the drive lost its place. `Report::restored` counts them.
+- `Song::title_seconds` finds the title card.
+- Fewer wrong repairs: a repair must now agree with the command's own parity too.
+- `cdg` uses all of this unless you add `--parity-only` or `--raw`. `cdg shot` with no time picks the
+  title card, and `cdg info` has a new `restored` column.
+
+## 0.1.0 - 2026-12-31
 
 First version.
 

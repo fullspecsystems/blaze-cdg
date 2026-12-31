@@ -8,7 +8,8 @@
 //!
 //! One lost packet can therefore spoil the screen for a whole verse. Each packet carries
 //! Reed-Solomon parity that can mend up to two bad symbols, and [`Song`] uses it when a rip still
-//! has it. Most players don't.
+//! has it. Most players don't. [`Song::restored`] goes further, and works out worse damage from the
+//! rest of the song.
 //!
 //! ```
 //! use blaze_cdg::{Alpha, Player, Song, RGBA_LEN};
@@ -23,8 +24,10 @@ mod command;
 mod mcg;
 pub mod parity;
 mod player;
+mod restore;
 mod screen;
 mod song;
+mod title;
 
 pub use command::{Command, Step, Tile};
 pub use player::Player;

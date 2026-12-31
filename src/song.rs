@@ -1,6 +1,6 @@
 use crate::command::GRAPHICS;
 use crate::parity::{self, Outcome};
-use crate::{mcg, Command, Packet, PACKET_LEN};
+use crate::{mcg, restore, title, Command, Packet, PACKET_LEN};
 
 /// Whether a file still has the parity from its disc.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +20,9 @@ pub struct Report {
     pub graphics: usize,
     /// Damaged packets that were put right exactly.
     pub repaired: usize,
+    /// Packets worked out from the rest of the song. These are very likely right, but not proven.
+    /// Only [`Song::restored`] does this.
+    pub restored: usize,
     /// Packets too damaged to save. They were dropped, because a wrong instruction does more harm
     /// than a missing one.
     pub lost: usize,
@@ -29,11 +32,16 @@ pub struct Report {
 #[derive(Clone, Debug)]
 pub struct Song {
     packets: Vec<Packet>,
+    /// Packets that were changed, as they came.
+    received: Vec<(usize, Packet)>,
     report: Report,
 }
 
 impl Song {
     /// Reads a `.cdg` or `.mcg` file, repairing it if it has parity (`.mcg` never does).
+    ///
+    /// This is quick, and makes only the repairs that the parity proves. [`Song::restored`] can do
+    /// more.
     ///
     /// Any bytes work: what can't be read is skipped, and part of a packet at the end is ignored.
     pub fn from_bytes(bytes: &[u8]) -> Self {
@@ -52,8 +60,8 @@ impl Song {
             bytes.chunks_exact(PACKET_LEN).map(symbols).collect()
         });
         let graphics = packets.iter().filter(|packet| packet[0] == GRAPHICS).count();
-        let report = Report { parity: Parity::Missing, graphics, repaired: 0, lost: 0 };
-        Self { packets, report }
+        let report = Report { parity: Parity::Missing, graphics, repaired: 0, restored: 0, lost: 0 };
+        Self { packets, received: Vec::new(), report }
     }
 
     /// True if most graphics packets agree with their parity, give or take one symbol. Chance
@@ -71,8 +79,8 @@ impl Song {
     }
 
     fn repair(&mut self) {
-        let mut report = Report { parity: Parity::Present, graphics: 0, repaired: 0, lost: 0 };
-        for packet in &mut self.packets {
+        let mut report = Report { parity: Parity::Present, graphics: 0, repaired: 0, restored: 0, lost: 0 };
+        for (i, packet) in self.packets.iter_mut().enumerate() {
             let was_graphics = packet[0] == GRAPHICS;
             let before = *packet;
             let outcome = match parity::repair(packet) {
@@ -86,8 +94,51 @@ impl Song {
                 report.graphics += 1;
                 report.repaired += usize::from(*packet != before);
             }
+            if *packet != before {
+                self.received.push((i, before));
+            }
         }
         self.report = report;
+    }
+
+    /// Works out damage that parity alone can't, and gives the better song. Gives nothing if there's
+    /// nothing to add, or if `stop` says so.
+    ///
+    /// It deals with packets that have more than two bad symbols, and with places where the drive
+    /// that ripped the disc lost its place. It learns what this song's graphics are like, then looks
+    /// for the packet that best explains each damaged one. If none is a clear winner, the packet
+    /// stays out.
+    ///
+    /// Most songs need nothing and take a few milliseconds. A bad one can take a second or more, so
+    /// play the song as it is and do this in the background. `stop` is asked often: return true to
+    /// give up.
+    ///
+    /// ```
+    /// # let bytes = include_bytes!("../demo/copilot-scratched.cdg");
+    /// let mut song = blaze_cdg::Song::from_bytes(bytes);
+    /// if let Some(better) = song.restored(|| false) {
+    ///     song = better;
+    /// }
+    /// # assert!(song.report().restored > 0);
+    /// ```
+    pub fn restored(&self, stop: impl Fn() -> bool) -> Option<Self> {
+        if self.report.parity == Parity::Missing {
+            return None;
+        }
+        let mut raw = self.packets.clone();
+        for &(i, packet) in &self.received {
+            raw[i] = packet;
+        }
+        let (packets, report) = restore::restore(raw, &stop)?;
+        (packets != self.packets).then_some(Self { packets, received: Vec::new(), report })
+    }
+
+    /// A moment when the title card is showing, in seconds. It makes a good thumbnail, as most songs
+    /// start with an empty screen.
+    ///
+    /// It's a good guess: a few songs have no title card, or have the label's logo first.
+    pub fn title_seconds(&self) -> f64 {
+        title::seconds(&self.packets)
     }
 
     /// What was found while reading.
@@ -107,8 +158,11 @@ impl Song {
 }
 
 /// Whether a two-symbol repair gave something a disc would really contain. Noise that happens to
-/// decode rarely does.
-fn is_plausible(packet: &Packet) -> bool {
+/// decode rarely does: most of it disagrees with the command's own parity, and discs never do.
+pub(crate) fn is_plausible(packet: &Packet) -> bool {
+    if !parity::command_agrees(packet) {
+        return false;
+    }
     if packet[0] != GRAPHICS {
         // Filler. It draws nothing, so it can't do harm.
         return true;
