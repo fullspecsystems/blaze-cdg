@@ -1,25 +1,38 @@
 //! Finds the title card.
 
-use crate::{Alpha, Command, Packet, Screen, PACKETS_PER_SECOND, RGBA_LEN};
+use crate::{pages, Alpha, Command, Packet, Screen, HEIGHT, PACKETS_PER_SECOND, RGBA_LEN, WIDTH};
 
 /// Packets between looks at the screen: half a second.
 const STEP: usize = PACKETS_PER_SECOND / 2;
 /// Titles come this early, in looks: one minute.
 const LOOKS: usize = 120;
-/// Less than this much of the screen isn't a title.
-const SOMETHING: f64 = 0.03;
+/// Less than this much of the screen isn't a title. A single short word fills about 1%.
+const SOMETHING: f64 = 0.006;
+/// Some titles change colour as they appear. Before this many seconds, that isn't singing.
+const INTRO: f64 = 4.0;
 
 /// A moment when the title card is showing.
 ///
-/// The title is the first thing to be drawn and then wiped, so this looks no further than that. Up
-/// to then, it takes the picture that stood still the longest, as the others are half drawn.
+/// The title is the first thing to be drawn and then wiped, so this looks no further than that, or
+/// than the first singing. Up to then, it takes the picture that stood still the longest, as the
+/// others are half drawn.
 pub fn seconds(packets: &[Packet]) -> f64 {
+    let packets = &packets[..packets.len().min(LOOKS * STEP)];
+    let singing = pages::find(packets)
+        .iter()
+        .filter_map(|page| page.sung_seconds(0..WIDTH, 0..HEIGHT))
+        .filter(|&at| at > INTRO)
+        .fold(f64::INFINITY, f64::min);
     let mut screen = Screen::default();
     let (mut now, mut last) = (vec![0; RGBA_LEN], vec![0; RGBA_LEN]);
     let mut fullest = 0.0;
     let mut still = 0;
     let mut best = (0, 0);
-    for (look, chunk) in packets.chunks(STEP).take(LOOKS).enumerate() {
+    for (look, chunk) in packets.chunks(STEP).enumerate() {
+        let end = look * STEP + chunk.len();
+        if end as f64 > singing * PACKETS_PER_SECOND as f64 {
+            break;
+        }
         for (i, packet) in chunk.iter().enumerate() {
             if let Some(command) = Command::parse(packet) {
                 screen.apply(look * STEP + i, &command);
@@ -33,7 +46,7 @@ pub fn seconds(packets: &[Packet]) -> f64 {
         fullest = f64::max(fullest, filled);
         still = if now == last { still + 1 } else { 1 };
         if filled > SOMETHING && still >= best.0 {
-            best = (still, (look * STEP + chunk.len()));
+            best = (still, end);
         }
         std::mem::swap(&mut now, &mut last);
     }

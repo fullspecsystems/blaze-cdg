@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 - 2026-12-31
+
+- `Song::title_seconds` finds short titles in thin letters, and never looks past the first singing.
+  Before, about one song in 23 got a screen of lyrics instead.
+
 ## 0.4.0 - 2026-12-31
 
 - `Song::lyrics` reads the words and when each is sung, by looking up the shapes of the letters. It

@@ -81,8 +81,8 @@ impl Maker {
         self.line(at, 38, top, [0, 1 ^ 2], words);
     }
 
-    fn lyrics(self) -> Lyrics {
-        Song::from_bytes(self.0.as_flattened()).lyrics()
+    fn song(self) -> Song {
+        Song::from_bytes(self.0.as_flattened())
     }
 }
 
@@ -99,7 +99,7 @@ fn reads_what_is_sung_and_when() {
     song.draw(6 * SECOND, 90, "it's me");
     song.sing(10 * SECOND, 60, "I'm a cosmic cadet");
     song.sing(15 * SECOND, 90, "it's me");
-    let lyrics = song.lyrics();
+    let lyrics = song.song().lyrics();
 
     assert_eq!(text(&lyrics), ["I'm a cosmic cadet", "it's me"]);
     assert_eq!(lyrics.share_read, 1.0);
@@ -116,7 +116,7 @@ fn reads_what_is_sung_and_when() {
 fn a_song_without_highlights_still_has_lines() {
     let mut song = Maker::new(10);
     song.draw(SECOND, 60, "it's me");
-    let lyrics = song.lyrics();
+    let lyrics = song.song().lyrics();
     assert_eq!(text(&lyrics), ["it's me"]);
     assert!(!lyrics.is_timed);
     assert!((1.0..2.0).contains(&lyrics.lines[0].start()));
@@ -128,4 +128,27 @@ fn it_says_when_it_does_not_know_the_font() {
     let lyrics = Song::from_bytes(include_bytes!("../demo/copilot.cdg")).lyrics();
     assert!(lyrics.share_read < 0.1, "{}", lyrics.share_read);
     assert!(Song::from_bytes(&[]).lyrics().lines.is_empty());
+}
+
+#[test]
+fn the_title_comes_before_the_singing() {
+    // The title is small, and the first verse stays longer.
+    let mut song = Maker::new(40);
+    song.draw(SECOND, 80, "cosmic cadet");
+    song.draw(2 * SECOND, 110, "it's me");
+    song.clear(6 * SECOND);
+    song.draw(7 * SECOND, 60, "I'm a cosmic cadet");
+    song.draw(8 * SECOND, 90, "it's a comic to me");
+    song.sing(12 * SECOND, 60, "I'm a cosmic cadet");
+    song.sing(13 * SECOND, 90, "it's a comic to me");
+    let at = song.song().title_seconds();
+    assert!((2.0..=6.0).contains(&at), "{at}");
+
+    // Without a title, it's the first screen, before the words change colour.
+    let mut song = Maker::new(40);
+    song.draw(7 * SECOND, 60, "I'm a cosmic cadet");
+    song.draw(8 * SECOND, 90, "it's a comic to me");
+    song.sing(12 * SECOND, 60, "I'm a cosmic cadet");
+    let at = song.song().title_seconds();
+    assert!((8.0..=12.0).contains(&at), "{at}");
 }
