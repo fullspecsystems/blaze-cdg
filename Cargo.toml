@@ -1,0 +1,19 @@
+[package]
+name = "blaze-cdg"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Reads, repairs and draws CD+G karaoke graphics (.cdg files)"
+license = "MIT"
+repository = "https://github.com/fullspecsystems/blaze-cdg"
+readme = "README.md"
+keywords = ["cdg", "cdgraphics", "karaoke"]
+categories = ["multimedia", "parser-implementations"]
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[profile.test]
+opt-level = 2
