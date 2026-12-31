@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-31
 
 - `Song::pages` finds each finished screen of words, for reading the lyrics as text. Each `Page` says
   which lines are new, and when a line or a word is sung.
