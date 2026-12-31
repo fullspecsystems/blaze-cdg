@@ -11,6 +11,7 @@ cdg info FILE...            Show each file's condition, tab-separated
 cdg shot FILE [SECONDS]     Write the picture at one moment to stdout, as PPM. Without one, it
                             picks the title card
 cdg frames FILE FPS         Write every frame to stdout, as raw RGBA (300x216)
+cdg lyrics FILE             Read the words, as an .lrc file
 cdg pages FILE NEW-FOLDER   Write each finished screen of words, as PPM, named by its time
 cdg repair FILE NEW-FILE    Write a repaired .cdg, or turn an .mcg into one (never over an
                             existing file)
@@ -56,6 +57,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             let mut rgba = vec![0; RGBA_LEN];
             player.screen().render(&mut rgba, Alpha::Opaque);
             write_ppm(&mut out, &rgba)?;
+        }
+        ["lyrics", file] => {
+            let lyrics = read(&fs::read(file)?).lyrics();
+            for line in &lyrics.lines {
+                let (minutes, seconds) = ((line.start() / 60.0) as u32, line.start() % 60.0);
+                writeln!(out, "[{minutes:02}:{seconds:05.2}]{}", line.text())?;
+            }
+            eprintln!("read {:.0}% of the lyrics", lyrics.share_read * 100.0);
         }
         ["pages", file, folder] => {
             let song = read(&fs::read(file)?);

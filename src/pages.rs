@@ -36,6 +36,12 @@ struct Times {
     sung: [Option<usize>; TILE_WIDTH],
 }
 
+impl Times {
+    fn is_sung(&self) -> bool {
+        self.sung.iter().any(Option::is_some)
+    }
+}
+
 impl Page {
     /// When the page was finished.
     pub fn seconds(&self) -> f64 {
@@ -65,13 +71,44 @@ impl Page {
         self.columns_in(x, y).filter_map(|(times, column)| times.sung[column]).min().map(seconds)
     }
 
-    /// The columns of pixels in this part of the picture, in tiles whose middle line is in it.
+    /// When the words in a part of the picture start and finish changing colour.
+    pub(crate) fn sung_between(&self, x: Range<usize>, y: Range<usize>) -> Option<(f64, f64)> {
+        let mut times = self.columns_in(x, y).filter_map(|(times, column)| times.sung[column]);
+        let first = times.next()?;
+        let (start, end) = times.fold((first, first), |(start, end), time| (start.min(time), end.max(time)));
+        Some((seconds(start), seconds(end)))
+    }
+
+    /// Whether anything on it is sung.
+    pub(crate) fn is_sung(&self) -> bool {
+        self.tiles.iter().any(Times::is_sung)
+    }
+
+    /// The middles of the tiles with lettering that's new since the page before. With `sung`, only
+    /// those that are sung.
+    pub(crate) fn new_tiles(&self, sung: bool) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let (across, down) = self.screen.offset();
+        self.tiles
+            .iter()
+            .enumerate()
+            .filter(move |(_, times)| times.drawn > self.previous && (!sung || times.is_sung()))
+            .map(move |(i, _)| {
+                let x = i % COLUMNS * TILE_WIDTH + TILE_WIDTH / 2;
+                let y = i / COLUMNS * TILE_HEIGHT + TILE_HEIGHT / 2;
+                (x as i32 - across as i32, y as i32 - down as i32)
+            })
+    }
+
+    /// The columns of pixels in this part of the picture. A row of tiles counts if half of it is in
+    /// there, or if it makes up half of what is.
     fn columns_in(&self, x: Range<usize>, y: Range<usize>) -> impl Iterator<Item = (&Times, usize)> {
         let (across, down) = self.screen.offset();
         let columns = x.start.saturating_add(across)..x.end.saturating_add(across).min(WIDTH);
+        let (top, bottom) = (y.start.saturating_add(down), y.end.saturating_add(down));
+        let enough = bottom.saturating_sub(top).clamp(1, TILE_HEIGHT);
         let rows = (0..ROWS).filter(move |row| {
-            let middle = row * TILE_HEIGHT + TILE_HEIGHT / 2;
-            middle.checked_sub(down).is_some_and(|middle| y.contains(&middle))
+            let overlap = bottom.min((row + 1) * TILE_HEIGHT).saturating_sub(top.max(row * TILE_HEIGHT));
+            overlap * 2 >= enough
         });
         rows.flat_map(move |row| {
             let tiles = &self.tiles[row * COLUMNS..][..COLUMNS];

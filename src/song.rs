@@ -1,6 +1,6 @@
 use crate::command::GRAPHICS;
 use crate::parity::{self, Outcome};
-use crate::{mcg, pages, restore, title, Command, Packet, Page, PACKET_LEN};
+use crate::{lyrics, mcg, pages, restore, title, Command, Lyrics, Packet, Page, PACKET_LEN};
 
 /// Whether a file still has the parity from its disc.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +147,16 @@ impl Song {
     /// It plays the whole song to do this, which takes a small part of a second.
     pub fn pages(&self) -> Vec<Page> {
         pages::find(&self.packets)
+    }
+
+    /// Reads the lyrics from the picture, with the time of each word.
+    ///
+    /// It knows the letters of the common karaoke fonts. Check [`Lyrics::share_read`]: with a font
+    /// it doesn't know, it reads little or nothing. [`Song::pages`] is for those.
+    ///
+    /// This is a small part of a second's work.
+    pub fn lyrics(&self) -> Lyrics {
+        lyrics::read(&self.pages())
     }
 
     /// What was found while reading.

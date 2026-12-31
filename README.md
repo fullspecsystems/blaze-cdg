@@ -1,7 +1,7 @@
 # blaze-cdg
 
-Reads, repairs and draws CD+G karaoke graphics (`.cdg` files), in Rust. It has no dependencies and
-no unsafe code.
+Reads, repairs and draws CD+G karaoke graphics (`.cdg` files), in Rust, and reads the lyrics off them.
+It has no dependencies and no unsafe code.
 
 ![Three moments from a scratched karaoke song. In the top row, tiles are missing or the wrong colour, and one whole verse has turned green. In the bottom row, almost all of it is repaired.](docs/before-after.png)
 
@@ -85,8 +85,27 @@ audio or open windows: that's your side of it.
 
 ## Lyrics as text
 
-The words on a disc are only pictures, but `Song::pages` makes them easy for a text reader (OCR). It
-finds each finished screen, and knows which lines are new and when to sing them:
+The words on a disc are only pictures, but this can read them, and it knows when each one is sung:
+
+```rust
+let lyrics = song.lyrics();
+for line in &lyrics.lines {
+    println!("{:.2} {}", line.start(), line.text()); // each word has its own times too
+}
+```
+
+There's no OCR in it. Karaoke companies used a few fonts, and a letter is the same pixels every time,
+so it looks each one up in a 50 KB table of shapes. The time comes from the moment a word starts to
+change colour. Titles and credits stay out, because nobody sings them.
+
+I taught the table with the text reader in macOS, and compared the two on 56 random songs that weren't
+used for that. They agreed on 94% of the words, and on 99% in the middle song. Some of the rest are the
+other reader's mistakes. A whole song takes about a tenth of a second or less.
+
+**It can't read a font it hasn't seen.** `share_read` says how much of the lyrics it could read. One of
+those 56 songs got 0, and so does the demo song, whose font isn't from a karaoke disc. A letter it
+doesn't know is a `□`. Below about 0.95, a text reader (OCR) is the better choice, and `Song::pages`
+prepares the screens for one:
 
 ```rust
 for page in song.pages() {
@@ -102,13 +121,11 @@ for page in song.pages() {
 ```
 
 - **Lines come once.** Discs often replace one line at a time, so a line can be on several pages.
-- **Titles and credits stay out**, because nobody sings them.
 - **It times single words too.** Ask with a word's box instead of the line's.
 - **Pages can overlap in time,** so sort the lines by when they're sung.
 
-Finding the pages takes a fraction of a second for a whole song. Enlarging the picture three times
-before reading it works well. With the text reader in macOS, that got all 302 words of the demo song,
-and the lines' times were within a tenth of a second.
+Enlarging the picture three times before reading it works well. With the text reader in macOS, that got
+all 302 words of the demo song, and the lines' times were within a tenth of a second.
 
 It needs Rust 1.80 or later.
 
@@ -123,6 +140,7 @@ cdg info *.cdg                       # each file's condition
 cdg repair scratched.cdg fixed.cdg   # write a repaired copy
 cdg shot song.cdg 73 > shot.ppm      # the picture at 73 seconds
 cdg shot song.cdg > title.ppm        # the title card
+cdg lyrics song.cdg > song.lrc       # the words, with their times
 cdg pages song.cdg folder            # each screen of words
 ```
 

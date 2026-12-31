@@ -1,4 +1,5 @@
 use crate::{Command, Step, Tile};
+use std::collections::BTreeMap;
 
 /// Picture width in pixels, with the border.
 pub const WIDTH: usize = 300;
@@ -170,6 +171,22 @@ impl Screen {
             counts.iter().zip(self.palette).filter(|&(_, other)| other == color).map(|(count, _)| count).sum()
         };
         self.palette.into_iter().max_by_key(|&color| total(color)).unwrap_or(0)
+    }
+
+    /// Numbers the colours from the commonest, which is 0, and gives each pixel's number.
+    pub(crate) fn color_numbers(&self) -> Vec<u8> {
+        let shown: Vec<u16> = (0..WIDTH * HEIGHT)
+            .map(|i| self.palette[usize::from(self.showing(i % WIDTH, i / WIDTH))])
+            .collect();
+        let mut counts: BTreeMap<u16, u32> = BTreeMap::new();
+        for &color in &shown {
+            *counts.entry(color).or_default() += 1;
+        }
+        let mut order: Vec<(u32, u16)> = counts.into_iter().map(|(color, count)| (count, color)).collect();
+        order.sort_unstable_by(|a, b| b.cmp(a));
+        let number = |color| order.iter().position(|&(_, other)| other == color).unwrap_or(0) as u8;
+        let numbers: BTreeMap<u16, u8> = order.iter().map(|&(_, color)| (color, number(color))).collect();
+        shown.iter().map(|color| numbers[color]).collect()
     }
 
     /// Marks each pixel that isn't the background colour, leaving out the border.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-31
+
+- `Song::lyrics` reads the words and when each is sung, by looking up the shapes of the letters. It
+  knows the common karaoke fonts, and `Lyrics::share_read` says how much it could read.
+- `cdg lyrics` writes them as an `.lrc` file.
+- `Page::sung_seconds` and `Page::is_new` work with boxes that fit the letters tightly.
+
 ## 0.3.0 - 2026-12-31
 
 - `Song::pages` finds each finished screen of words, for reading the lyrics as text. Each `Page` says

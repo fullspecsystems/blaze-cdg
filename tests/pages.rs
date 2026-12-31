@@ -124,7 +124,9 @@ fn any_bytes_work() {
             packet[0] = 9;
             packet[1] = [1, 2, 6, 38, 20, 24, 28, 30, 31][usize::from(packet[1]) % 9];
         }
-        for page in Song::from_bytes_unrepaired(packets.as_flattened()).pages() {
+        let song = Song::from_bytes_unrepaired(packets.as_flattened());
+        song.lyrics();
+        for page in song.pages() {
             page.is_new(0..300, 0..216);
             page.sung_seconds(0..300, 0..216);
         }

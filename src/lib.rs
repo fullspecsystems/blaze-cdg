@@ -21,6 +21,8 @@
 //! ```
 
 mod command;
+mod letters;
+mod lyrics;
 mod mcg;
 mod pages;
 pub mod parity;
@@ -31,6 +33,7 @@ mod song;
 mod title;
 
 pub use command::{Command, Step, Tile};
+pub use lyrics::{LyricLine, LyricWord, Lyrics};
 pub use pages::Page;
 pub use player::Player;
 pub use screen::{Alpha, Screen, HEIGHT, RGBA_LEN, WIDTH};
