@@ -158,19 +158,44 @@ impl Screen {
         })
     }
 
-    /// The colour that fills most of the picture, as 0xRGB, leaving out the border.
-    pub(crate) fn commonest_color(&self) -> u16 {
-        let mut counts = [0u32; 16];
-        for y in TILE_HEIGHT..HEIGHT - TILE_HEIGHT {
-            for x in TILE_WIDTH..WIDTH - TILE_WIDTH {
-                counts[usize::from(self.showing(x, y))] += 1;
+    /// The palette entries showing inside the border, a row at a time, with where each row starts in
+    /// the picture. It's much faster than asking for each pixel.
+    fn rows(&self) -> impl Iterator<Item = (usize, &[u8])> {
+        let (across, down) = self.offset();
+        (TILE_HEIGHT..HEIGHT - TILE_HEIGHT).map(move |y| {
+            let start = (y + down) * WIDTH + TILE_WIDTH + across;
+            (y * WIDTH + TILE_WIDTH, &self.pixels[start..start + WIDTH - 2 * TILE_WIDTH])
+        })
+    }
+
+    /// How many pixels show each palette entry, leaving out the border.
+    pub(crate) fn entry_counts(&self) -> [u32; 16] {
+        let mut counts = [0; 16];
+        for (_, row) in self.rows() {
+            for &entry in row {
+                counts[usize::from(entry)] += 1;
             }
         }
-        // Two palette entries can be the same colour.
-        let total = |color: u16| -> u32 {
-            counts.iter().zip(self.palette).filter(|&(_, other)| other == color).map(|(count, _)| count).sum()
-        };
-        self.palette.into_iter().max_by_key(|&color| total(color)).unwrap_or(0)
+        counts
+    }
+
+    /// The colour that fills most of the picture, as 0xRGB, given its [`Self::entry_counts`].
+    pub(crate) fn commonest_color(&self, counts: &[u32; 16]) -> u16 {
+        self.palette.into_iter().max_by_key(|&color| self.total(counts, color)).unwrap_or(0)
+    }
+
+    /// How many pixels are this colour. Two palette entries can be the same one.
+    fn total(&self, counts: &[u32; 16], color: u16) -> u32 {
+        counts.iter().zip(self.palette).filter(|&(_, other)| other == color).map(|(count, _)| count).sum()
+    }
+
+    /// How much of the picture, border included, isn't its commonest colour.
+    pub(crate) fn filled(&self) -> f64 {
+        const INSIDE: usize = (WIDTH - 2 * TILE_WIDTH) * (HEIGHT - 2 * TILE_HEIGHT);
+        let mut counts = self.entry_counts();
+        counts[usize::from(self.border)] += (WIDTH * HEIGHT - INSIDE) as u32;
+        let commonest = self.palette.iter().map(|&color| self.total(&counts, color)).max().unwrap_or(0);
+        1.0 - f64::from(commonest) / (WIDTH * HEIGHT) as f64
     }
 
     /// Numbers the colours from the commonest, which is 0, and gives each pixel's number.
@@ -193,9 +218,9 @@ impl Screen {
     pub(crate) fn ink(&self, background: u16, ink: &mut [bool]) {
         let is_ink = self.palette.map(|color| color != background);
         ink.fill(false);
-        for y in TILE_HEIGHT..HEIGHT - TILE_HEIGHT {
-            for x in TILE_WIDTH..WIDTH - TILE_WIDTH {
-                ink[y * WIDTH + x] = is_ink[usize::from(self.showing(x, y))];
+        for (start, row) in self.rows() {
+            for (ink, &entry) in ink[start..].iter_mut().zip(row) {
+                *ink = is_ink[usize::from(entry)];
             }
         }
     }
@@ -213,8 +238,13 @@ impl Screen {
             let opacity = if alpha == Alpha::Opaque { 255 } else { self.alpha[i] };
             [channel(8), channel(4), channel(0), opacity]
         });
-        for (i, pixel) in rgba.chunks_exact_mut(4).enumerate() {
-            pixel.copy_from_slice(&colors[usize::from(self.showing(i % WIDTH, i / WIDTH))]);
+        for pixel in rgba.chunks_exact_mut(4) {
+            pixel.copy_from_slice(&colors[usize::from(self.border)]);
+        }
+        for (start, row) in self.rows() {
+            for (pixel, &entry) in rgba[start * 4..].chunks_exact_mut(4).zip(row) {
+                pixel.copy_from_slice(&colors[usize::from(entry)]);
+            }
         }
     }
 }

@@ -13,55 +13,57 @@ const INTRO: f64 = 4.0;
 
 /// A moment when the title card is showing.
 ///
-/// The title is the first thing to be drawn and then wiped, so this looks no further than that, or
-/// than the first singing. Up to then, it takes the picture that stood still the longest, as the
-/// others are half drawn.
+/// Looking for singing is slow, so that's done only as far as the title. If there is some, that was
+/// a screen of lyrics, and the title is before it.
 pub fn seconds(packets: &[Packet]) -> f64 {
     let packets = &packets[..packets.len().min(LOOKS * STEP)];
-    let singing = pages::find(packets)
+    let title = find(packets);
+    let singing = pages::find(&packets[..title])
         .iter()
         .filter_map(|page| page.sung_seconds(0..WIDTH, 0..HEIGHT))
         .filter(|&at| at > INTRO)
-        .fold(f64::INFINITY, f64::min);
+        .map(|at| (at * PACKETS_PER_SECOND as f64).round() as usize)
+        .min();
+    let title = match singing {
+        Some(singing) if singing < title => find(&packets[..singing / STEP * STEP]),
+        _ => title,
+    };
+    title as f64 / PACKETS_PER_SECOND as f64
+}
+
+/// The end of the picture that stood still the longest, in packets, as the others are half drawn.
+/// The title is the first thing to be drawn and then wiped, so this looks no further than that.
+fn find(packets: &[Packet]) -> usize {
     let mut screen = Screen::default();
     let (mut now, mut last) = (vec![0; RGBA_LEN], vec![0; RGBA_LEN]);
-    let mut fullest = 0.0;
+    let (mut filled, mut fullest) = (0.0, 0.0);
     let mut still = 0;
     let mut best = (0, 0);
     for (look, chunk) in packets.chunks(STEP).enumerate() {
         let end = look * STEP + chunk.len();
-        if end as f64 > singing * PACKETS_PER_SECOND as f64 {
-            break;
-        }
+        let mut changed = look == 0;
         for (i, packet) in chunk.iter().enumerate() {
             if let Some(command) = Command::parse(packet) {
-                screen.apply(look * STEP + i, &command);
+                changed |= screen.apply(look * STEP + i, &command);
             }
         }
-        screen.render(&mut now, Alpha::Opaque);
-        let filled = filled(&now);
+        // Drawing it is slow, and it's often the same as last time.
+        if changed {
+            std::mem::swap(&mut now, &mut last);
+            screen.render(&mut now, Alpha::Opaque);
+            changed = now != last;
+        }
+        if changed {
+            filled = screen.filled();
+        }
         if fullest > SOMETHING && filled < fullest * 0.35 {
             break;
         }
         fullest = f64::max(fullest, filled);
-        still = if now == last { still + 1 } else { 1 };
+        still = if changed { 1 } else { still + 1 };
         if filled > SOMETHING && still >= best.0 {
             best = (still, end);
         }
-        std::mem::swap(&mut now, &mut last);
     }
-    best.1 as f64 / PACKETS_PER_SECOND as f64
-}
-
-/// How much of the picture isn't its commonest colour.
-fn filled(rgba: &[u8]) -> f64 {
-    let mut counts = [0u32; 4096];
-    // Discs have four bits for each colour.
-    for pixel in rgba.chunks_exact(4) {
-        let color =
-            usize::from(pixel[0] >> 4) << 8 | usize::from(pixel[1] & 0xF0) | usize::from(pixel[2] >> 4);
-        counts[color] += 1;
-    }
-    let commonest = counts.iter().max().copied().unwrap_or(0);
-    1.0 - f64::from(commonest) / (rgba.len() / 4) as f64
+    best.1
 }

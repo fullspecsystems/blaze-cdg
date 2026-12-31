@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 - 2026-12-31
+
+- `Song::title_seconds` is about ten times faster, and `Song::pages` no longer slows down on songs that
+  change the palette all the time. They find the same things as before.
+
 ## 0.4.1 - 2026-12-31
 
 - `Song::title_seconds` finds short titles in thin letters, and never looks past the first singing.

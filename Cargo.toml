@@ -1,6 +1,6 @@
 [package]
 name = "blaze-cdg"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 rust-version = "1.80"
 description = "Reads, repairs and draws CD+G karaoke graphics (.cdg files)"

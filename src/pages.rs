@@ -199,6 +199,9 @@ struct Lettering {
     screen: Screen,
     /// The background's colour, as 0xRGB.
     background: u16,
+    /// How many pixels show each palette entry, until the pixels change. Some discs change the
+    /// palette thousands of times a minute, and counting is slow.
+    counts: Option<[u32; 16]>,
     /// For each tile, which of `times` its present lettering has.
     tiles: Vec<usize>,
     /// The first is for empty tiles.
@@ -213,6 +216,7 @@ impl Default for Lettering {
         Self {
             screen: Screen::default(),
             background: 0,
+            counts: None,
             tiles: vec![0; ROWS * COLUMNS],
             times: vec![Times::default()],
             gone: 0,
@@ -223,6 +227,9 @@ impl Default for Lettering {
 
 impl Lettering {
     fn apply(&mut self, packet: usize, command: &Command) -> bool {
+        if !matches!(command, Command::Palette { .. }) {
+            self.counts = None;
+        }
         if let Command::Draw(tile) | Command::Xor(tile) = command {
             let before = self.screen.tile_colors(tile);
             let changed = self.screen.apply(packet, command);
@@ -291,6 +298,7 @@ impl Lettering {
     }
 
     fn find_background(&mut self) {
-        self.background = self.screen.commonest_color();
+        let counts = self.counts.get_or_insert_with(|| self.screen.entry_counts());
+        self.background = self.screen.commonest_color(counts);
     }
 }
